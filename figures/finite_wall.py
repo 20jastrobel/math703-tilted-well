@@ -14,7 +14,7 @@ import mpmath as mp
 import numpy as np
 from scipy.linalg import eigh_tridiagonal
 from scipy.optimize import brentq
-from scipy.special import airy
+from scipy.special import ai_zeros, airy
 
 mp.mp.dps = 40
 P = 0.001
@@ -108,6 +108,31 @@ def wkb_roots(levels=LEVELS, wall_ratio=outer_wall_ratio):
     return np.array([phase_root(n, wall_ratio) for n in range(1, levels + 1)])
 
 
+def overlap_window(exact):
+    """Overlap delta << |h| << (pa)^(1/5) at P, and the mode-3 WKB residual and phase correction at |h| = 2 delta."""
+    bounds = [(turn(e)[2], (P * turn(e)[1]) ** 0.2) for e in exact]
+    ratios = [hi / lo for lo, hi in bounds]
+    print("Overlap bounds delta, (pa)^(1/5): " + "; ".join(
+        f"mode {n} {bounds[n - 1][0]:.3f}, {bounds[n - 1][1]:.3f}" for n in (1, 3, 10))
+        + f"; ratio {min(ratios):.2f} to {max(ratios):.2f} over the ten levels")
+    x_t, slope, delta = turn(exact[2])
+    for side in (1, -1):
+        h = 2 * side * delta
+        r, r1 = h * h + slope * h, 2 * h + slope
+        residual = P / abs(r) * abs(5 * r1 ** 2 / (16 * r ** 2) - 2 / (4 * r))
+        print(f"Mode 3 at h = {h:+.4f} (2 delta): relative WKB residual {residual:.4f}")
+    print(f"Mode 3 phase correction |h|^(5/2)/(5 sqrt(pa)) at |h| = 2 delta: "
+          f"{(2 * delta) ** 2.5 / (5 * np.sqrt(P * slope)):.4f}")
+
+
+def precision_check(exact):
+    """Largest change of the ten exact roots when mpmath runs at 15 instead of 40 digits."""
+    mp.mp.dps = 15
+    low = exact_roots()
+    mp.mp.dps = 40
+    print(f"Exact roots at 15 digits differ from 40 digits by at most {np.max(np.abs(low - exact)):.2e}")
+
+
 def decaying_branch(energy, x):
     """U(a, z(x)), the exact solution that decays as x increases beyond the box."""
     pp = mp.mpf(P)
@@ -125,6 +150,7 @@ def plot_wall_profiles(exact):
         x = x_t + delta * X
         free = np.array([float(decaying_branch(energy, s)) for s in x])
         both = np.array([float(weber(energy, s)) for s in x])
+        print(f"Mode {n}: decaying branch U at the right wall / at the turn = {free[-1] / free[0]:.3g}")
         ax.plot(X, free / free[0], "--", color="#a45424", lw=1.9,
                 label="Decaying branch alone", zorder=3)
         ax.plot(X, both / both[0], color="#163c50", lw=2.3, label="Both walls imposed")
@@ -186,6 +212,11 @@ def main():
     print(f"Mode 3 without the phase pi/4: {no_shift:.9f} "
           f"({100 * (no_shift - exact[2]) / exact[2]:+.5f}%); "
           f"K(1) at the exact energy = {actions(exact[2])[1]:.3f}")
+    for n in range(3):
+        print(f"Mode {n + 1} right sides: outer wall {outer_wall_ratio(exact[n]):.2e}, "
+              f"local Airy wall {local_airy_ratio(exact[n]):.2e}")
+    zeros = -ai_zeros(2)[0]
+    print(f"Limit of x_t/delta at fixed n as p -> 0: |a_1| = {zeros[0]:.5f}, |a_2| = {zeros[1]:.5f}")
     print(f"Mode 10 absolute error: outer wall {abs(outer[9] - exact[9]):.8f}, "
           f"local Airy wall {abs(local[9] - exact[9]):.8f}")
     for trial in (0.685, 0.686):
@@ -195,6 +226,8 @@ def main():
         fd = finite_difference(count)
         print(f"{count} interior points: |error| mode 3 = {abs(fd[2] - exact[2]):.2e}, "
               f"mode 10 = {abs(fd[9] - exact[9]):.2e}; 11th level = {fd[10]:.4f}")
+    overlap_window(exact)
+    precision_check(exact)
     linear_reference()
     plot_wall_profiles(exact)
 
