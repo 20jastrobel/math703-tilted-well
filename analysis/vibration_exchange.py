@@ -1,21 +1,32 @@
-"""Reproduce the population checks in Appendix C.4 and C.6 (NumPy and SciPy)."""
+"""Reproduce the population checks of Sec. 5 and Appendices C.3 and C.5 for the well x^2 + x."""
+import sys
+from pathlib import Path
 
 import numpy as np
 from scipy.linalg import eigh
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "figures"))
+from finite_wall import wkb_roots  # noqa: E402
+
 
 def tilted_well(sines, levels):
-    """Return the lowest electronic energies and the position matrix in that basis."""
+    """Return the lowest energies of -p y'' + (x^2 + x) y and the matrix of x between them."""
     indices = np.arange(1, sines + 1)
     row, col = np.meshgrid(indices, indices, indexing="ij")
     odd = (row + col) % 2 == 1
-    # Integrals of x between normalized hard-wall sines on [0, 1].
+    off = row != col
+    # Integrals of x and of x^2 between the normalized hard-wall sines sqrt(2) sin(m pi x).
     position = np.eye(sines) / 2
     position[odd] = -8 * row[odd] * col[odd] / (
         np.pi**2 * (row[odd]**2 - col[odd]**2)**2
     )
+    square = np.diag(1 / 3 - 1 / (2 * np.pi**2 * indices**2))
+    square[off] = 8 * row[off] * col[off] * (-1.0) ** (row[off] + col[off]) / (
+        np.pi**2 * (row[off]**2 - col[off]**2)**2
+    )
     kinetic = 0.001 * (np.pi * indices)**2
-    energies, profiles = eigh(position + np.diag(kinetic), subset_by_index=(0, levels - 1))
+    energies, profiles = eigh(np.diag(kinetic) + position + square,
+                              subset_by_index=(0, levels - 1))
     return energies, np.einsum("ki,kl,lj->ij", profiles, position, profiles)
 
 
@@ -67,15 +78,25 @@ def level_population(energies, position, omega, gamma, g, oscillator_states, slo
 
 
 def detuning_checks(sines=145, levels=28, oscillator_states=16, samples=24001):
-    """Numbers quoted in Appendix C.4 (WKB tuning) and C.6 (coupling within each level)."""
+    """Numbers quoted in Sec. 5, Appendix C.3 (WKB tuning) and C.5 (coupling within each level)."""
     energies, position = tilted_well(sines, levels)
     gap = energies[1] - energies[0]
-    wkb_gap = 0.408181 - 0.232025  # WKB-at-right column of Table 1
+    wkb = wkb_roots(2)
+    wkb_gap = wkb[1] - wkb[0]  # outer-wall WKB energies, unrounded
     x11, x22, x12 = position[0, 0], position[1, 1], abs(position[0, 1])
     # With g = gamma*x12/sqrt(2): Delta = gamma^2 (x22^2 - x11^2)/(2 omega) = coeff g^2/omega.
     coeff = (x22**2 - x11**2) / x12**2
-    print(f"<x>_1 = {x11:.4f}, <x>_2 = {x22:.4f}, |x12| = {x12:.4f}")
-    print(f"detuning coefficient {coeff:.2f}, phonon admixture {x22**2 / x12**2:.2f} (g/omega)^2")
+    detuning = wkb_gap - gap
+    print(f"exact gap = {gap:.12f}, WKB gap = {wkb_gap:.12f}, Delta = {detuning:+.12f} "
+          f"({100 * detuning / gap:+.6f}%), lambda3 - lambda2 = {energies[2] - energies[1]:.9f}")
+    print(f"<x>_1 = {x11:.9f}, <x>_2 = {x22:.9f}, |x12| = {x12:.9f}, |g/gamma| = {x12 / np.sqrt(2):.9f}")
+    print(f"detuning coefficient {coeff:.8f}, phonon admixture {x22**2 / x12**2:.5f} (g/omega)^2")
+    for ratio in (0.010, 0.005):
+        g = ratio * wkb_gap
+        shifted = detuning + coeff * g**2 / wkb_gap
+        print(f"|g|/omega = {ratio}: Delta/(2|g|) = {detuning / (2 * g):.5f}, "
+              f"pair transfer ceiling = {100 * 4 * g**2 / (4 * g**2 + detuning**2):.2f}%, "
+              f"with the diagonal shift added to Delta = {4 * g**2 / (4 * g**2 + shifted**2):.4f}")
     no_diagonal = position.copy()
     np.fill_diagonal(no_diagonal, 0)
     cycle, two_cycles = np.linspace(0, np.pi, samples), np.linspace(0, 2 * np.pi, 2 * samples - 1)
