@@ -106,7 +106,7 @@ top.axhline(energy, color=ochre, ls="--", lw=1.5)
 top.plot(x_t, energy, "o", ms=5, color=teal)
 top.text(.03, 1.55, r"potential  $V=x^2+x$", fontsize=9)
 top.text(.025, energy + .12, r"third energy $\lambda_3$", color=ochre, fontsize=9)
-top.annotate(r"turning point $x_t$", (x_t, energy), (.60, .22),
+top.annotate(r"turning point $r$", (x_t, energy), (.60, .22),
              arrowprops={"arrowstyle": "-", "color": teal}, color=teal, fontsize=9)
 top.set(ylim=(-.08, 2.1), ylabel="Energy")
 top.set_yticks([0, 1, 2])

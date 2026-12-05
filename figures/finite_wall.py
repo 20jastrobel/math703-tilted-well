@@ -161,8 +161,8 @@ def plot_wall_profiles(exact):
         ax.set_xticklabels(["0", f"{wall:.2f}"])
         ax.spines[["top", "right"]].set_visible(False)
         ax.tick_params(labelsize=9)
-    axes[0].set_ylabel(r"$y(x)/y(x_t)$")
-    fig.supxlabel(r"Distance from turn in Airy widths, $X=(x-x_t)/\delta$", fontsize=10)
+    axes[0].set_ylabel(r"$y(x)/y(r)$")
+    fig.supxlabel(r"Distance from turn in layer widths, $X=(x-r)/\delta$", fontsize=10)
     handles, labels = axes[0].get_legend_handles_labels()
     fig.legend(handles, labels, ncol=2, frameon=False, loc="upper center",
                fontsize=9, bbox_to_anchor=(0.54, 1.01))
